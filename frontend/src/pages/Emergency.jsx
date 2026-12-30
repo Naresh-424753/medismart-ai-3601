@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { Alert, Badge, Card, Empty, Field, useAsync } from "../components/ui.jsx";
+import { TrackPanel } from "./AmbulanceTrack.jsx";
 import SosButton, { VoiceSos } from "../components/SosButton.jsx";
 
 export default function Emergency() {
@@ -59,6 +60,7 @@ export default function Emergency() {
             <li key={a.id} className="space-y-0.5 py-2">
               <div className="flex items-center justify-between"><span><b>{a.type}</b> · {a.created_at.slice(0, 16).replace("T", " ")} UTC</span><span className="flex items-center gap-2"><Badge tone={a.status === "completed" ? "good" : a.status === "cancelled" ? "muted" : "warn"}>{a.status.replace(/_/g, " ")}</Badge>{["open", "accepted"].includes(a.status) && <button className="btn-ghost py-1" onClick={() => cancel(a.id)}>Cancel</button>}</span></div>
               {a.ambulance && <p className="text-slate-600">Ambulance: {a.ambulance.name} {a.ambulance.phone && <a className="underline" href={`tel:${a.ambulance.phone}`}>{a.ambulance.phone}</a>} {a.ambulance_loc?.eta_min != null && `· ETA ~${a.ambulance_loc.eta_min} min`}</p>}
+              {a.ambulance && ["accepted", "en_route", "arrived", "transporting"].includes(a.status) && <TrackPanel aid={a.id} />}
               {a.hospital && <p className="text-slate-500">Suggested hospital: {a.hospital.name}</p>}
             </li>
           ))}

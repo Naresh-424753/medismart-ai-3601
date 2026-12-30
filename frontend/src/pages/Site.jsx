@@ -141,7 +141,7 @@ export default function Site() {
           {c.map_embed && <iframe title="Map" src={c.map_embed} className="h-64 w-full rounded-xl border" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />}
         </div>
       </Sec>
-      <footer className="border-t py-4 text-center text-xs text-slate-500">{c.name} · In a medical emergency call {c.emergency_phone}</footer>
+      <footer className="border-t py-4 text-center text-xs text-slate-500">{c.name} · In a medical emergency call {c.emergency_phone}<div className="mt-1">© 2026 Hospital Management System | Developed By Naresh</div></footer>
     </div>
   );
 }

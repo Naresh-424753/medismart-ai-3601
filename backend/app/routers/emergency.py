@@ -143,11 +143,38 @@ async def ambulance_location(aid: str, body: LocIn, user: dict = Depends(require
     a = await db.emergency_alerts.find_one({"id": aid})
     if not a or not a.get("ambulance") or a["ambulance"]["user_id"] != user["id"]:
         raise HTTPException(403, "Not your request")
-    eta = None
+    eta, dist = None, None
     if a.get("lat") is not None:
-        eta = round(haversine_km(body.lat, body.lon, a["lat"], a["lon"]) / AVG_KMH * 60 + 1)
-    await db.emergency_alerts.update_one({"id": aid}, {"$set": {"ambulance_loc": {"lat": body.lat, "lon": body.lon, "ts": now(), "eta_min": eta}}})
+        dist = haversine_km(body.lat, body.lon, a["lat"], a["lon"])
+        eta = round(dist / AVG_KMH * 60 + 1)
+    trail = ((a.get("ambulance_trail") or []) + [{"lat": body.lat, "lon": body.lon, "ts": now()}])[-40:]  # breadcrumb for the live map
+    upd = {"ambulance_loc": {"lat": body.lat, "lon": body.lon, "ts": now(), "eta_min": eta, "distance_km": round(dist, 2) if dist is not None else None}, "ambulance_trail": trail}
+    await db.emergency_alerts.update_one({"id": aid}, {"$set": upd})
+    if dist is not None and dist <= 0.3 and not a.get("arrival_notified"):  # within ~300 m: tell the patient / family once
+        await db.emergency_alerts.update_one({"id": aid}, {"$set": {"arrival_notified": True}})
+        await notify(db, await db.users.find_one({"id": a["user_id"]}), "Ambulance is arriving", "The ambulance is less than 300 m away. Please be ready at the pickup point.", "emergency", ("app", "sms"))
     return {"ok": True, "eta_min": eta}
+
+
+STALE_S = 120
+
+
+@router.get("/alerts/{aid}/track")
+async def track(aid: str, user: dict = Depends(current_user)):
+    """Live tracking view for the patient / family / hospital: ambulance position, ETA, breadcrumb trail and whether the signal is stale."""
+    from datetime import datetime
+    a = await get_db().emergency_alerts.find_one({"id": aid}, {"_id": 0})
+    if not a or (user["role"] in ("patient", "family") and a["user_id"] != user["id"]) or (user["role"] == "ambulance" and (a.get("ambulance") or {}).get("user_id") != user["id"]):
+        raise HTTPException(404, "Alert not found")
+    loc = a.get("ambulance_loc")
+    age = None
+    if loc:
+        try:
+            age = int((datetime.fromisoformat(now()) - datetime.fromisoformat(loc["ts"])).total_seconds())
+        except Exception:
+            age = None
+    return {"id": aid, "status": a["status"], "pickup": {"lat": a.get("lat"), "lon": a.get("lon")}, "ambulance": a.get("ambulance"), "location": loc, "trail": a.get("ambulance_trail") or [],
+            "stale": age is None or age > STALE_S, "age_s": age, "history": a.get("history", [])}
 
 
 # ---- public offline-friendly emergency card (via QR token) ----

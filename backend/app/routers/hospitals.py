@@ -277,10 +277,16 @@ async def queue(hid: str, department: str = "OPD", user: dict = Depends(current_
 async def call_next(department: str = "OPD", user: dict = Depends(hospital_only)):
     db = get_db()
     h = await _my_hospital(db, user)
-    await db.hospital_tokens.update_many({"hospital_id": h["id"], "date": today(), "department": department, "status": "serving"}, {"$set": {"status": "done"}})
-    nxt = await db.hospital_tokens.find({"hospital_id": h["id"], "date": today(), "department": department, "status": "waiting"}, {"_id": 0}).sort("number", 1).limit(1).to_list(1)
-    if not nxt:
+    base = {"hospital_id": h["id"], "date": today(), "department": department}
+    await db.hospital_tokens.update_many({**base, "status": "serving"}, {"$set": {"status": "done", "done_at": now()}})
+    waiting = await db.hospital_tokens.find({**base, "status": "waiting"}, {"_id": 0}).sort("number", 1).limit(4).to_list(4)
+    if not waiting:
         return {"now_serving": None}
-    await db.hospital_tokens.update_one({"id": nxt[0]["id"]}, {"$set": {"status": "serving"}})
+    nxt = waiting
+    await db.hospital_tokens.update_one({"id": nxt[0]["id"]}, {"$set": {"status": "serving", "serving_at": now()}})
     await notify(db, await db.users.find_one({"id": nxt[0]["user_id"]}), "Your turn", f"Token {nxt[0]['number']} - please proceed to {department}.", "queue", ("app", "sms"))
+    if len(waiting) >= 4 and not waiting[3].get("alerted"):  # the patient 3 places behind the one just called: time to head to the hospital
+        t = waiting[3]
+        await db.hospital_tokens.update_one({"id": t["id"]}, {"$set": {"alerted": True}})
+        await notify(db, await db.users.find_one({"id": t["user_id"]}), "Your turn is coming", f"Token {t['number']}: 3 patients are ahead of you at {h['name']}. Please be ready.", "queue", ("app", "sms"))
     return {"now_serving": nxt[0]["number"]}

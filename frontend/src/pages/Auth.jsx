@@ -22,6 +22,7 @@ function Shell({ title, children }) {
           <h2 className="text-lg font-semibold">{title}</h2>
           {children}
         </div>
+        <p className="text-center text-xs text-slate-400">© 2026 Hospital Management System | Developed By Naresh</p>
       </div>
     </div>
   );

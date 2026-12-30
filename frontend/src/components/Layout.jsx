@@ -10,17 +10,17 @@ import { saveLang, savedLang, useVoiceLangs } from "./voice.js";
 const ICON = { "/": "home", "/risk": "brain", "/reports": "file", "/images": "scan", "/chat": "chat", "/ai-doctors": "heart", "/medicines": "pill", "/rx-scan": "scan", "/rx-verify": "shield", "/appointments": "calendar", "/vitals": "heart", "/wearables": "watch", "/early-warning": "alert", "/federated": "grid", "/second-opinion": "brain", "/analytics": "chart", "/wellness": "smile", "/labs": "flask", "/hospitals": "building", "/blood": "drop", "/messages": "mail", "/extras": "tools", "/security": "lock", "/emergency": "ambulance", "/profile": "user", "/prescribe": "file", "/ops": "building" };
 
 const NAV = {
-  patient: [["/", "Dashboard"], ["/risk", "Risk Check"], ["/reports", "Reports"], ["/images", "Image AI"], ["/chat", "Assistant"], ["/ai-doctors", "AI Doctors"], ["/medicines", "Medicines"], ["/rx-scan", "Rx Scanner"], ["/appointments", "Appointments"], ["/passport", "Health Passport"], ["/bills", "Bills & Payments"], ["/vitals", "Vitals"], ["/wearables", "Wearables"], ["/early-warning", "Early Warning"], ["/analytics", "Insights"], ["/wellness", "Wellness"], ["/labs", "Lab Tests"], ["/hospitals", "Hospitals"], ["/blood", "Blood"], ["/messages", "Messages"], ["/extras", "More Tools"], ["/second-opinion", "Second Opinion"], ["/security", "Record Security"], ["/emergency", "Emergency"], ["/profile", "My Health"]],
-  doctor: [["/", "Dashboard"], ["/passport-scan", "Scan Passport"], ["/appointments", "Schedule & Profile"], ["/prescribe", "Prescriptions"], ["/rx-verify", "Verify Rx Scans"], ["/early-warning", "Early Warning"], ["/second-opinion", "Board Review"], ["/messages", "Messages"], ["/chat", "Assistant"]],
+  patient: [["/", "Dashboard"], ["/risk", "Risk Check"], ["/reports", "Reports"], ["/images", "Image AI"], ["/chat", "Assistant"], ["/ai-doctors", "AI Doctors"], ["/medicines", "Medicines"], ["/rx-scan", "Rx Scanner"], ["/appointments", "Appointments"], ["/passport", "Health Passport"], ["/bills", "Bills & Payments"], ["/claims", "Insurance Claims"], ["/queue", "Live Queue"], ["/careplan", "Care Plan"], ["/vitals", "Vitals"], ["/wearables", "Wearables"], ["/early-warning", "Early Warning"], ["/analytics", "Insights"], ["/wellness", "Wellness"], ["/labs", "Lab Tests"], ["/hospitals", "Hospitals"], ["/blood", "Blood"], ["/messages", "Messages"], ["/extras", "More Tools"], ["/second-opinion", "Second Opinion"], ["/security", "Record Security"], ["/emergency", "Emergency"], ["/profile", "My Health"]],
+  doctor: [["/", "Dashboard"], ["/passport-scan", "Scan Passport"], ["/appointments", "Schedule & Profile"], ["/prescribe", "Prescriptions"], ["/careplan", "Care Plans"], ["/rx-verify", "Verify Rx Scans"], ["/early-warning", "Early Warning"], ["/second-opinion", "Board Review"], ["/messages", "Messages"], ["/chat", "Assistant"]],
   nurse: [["/", "Nurse station"], ["/passport-scan", "Scan Passport"], ["/emergency", "Emergency"], ["/chat", "Assistant"]],
   family: [["/", "Patients"], ["/emergency", "Emergency"], ["/blood", "Blood"], ["/chat", "Assistant"]],
   pharmacist: [["/", "Pharmacy"], ["/rx-verify", "Verify Rx Scans"]],
   ambulance: [["/", "Emergencies"]],
-  hospital: [["/", "Hospital"], ["/passport-scan", "Scan Passport"], ["/ops", "Operations"], ["/early-warning", "Early Warning"], ["/federated", "Federated Learning"]],
+  hospital: [["/", "Hospital"], ["/queue", "OPD Queue"], ["/claims", "Claims Desk"], ["/passport-scan", "Scan Passport"], ["/ops", "Operations"], ["/early-warning", "Early Warning"], ["/federated", "Federated Learning"]],
   lab: [["/", "Laboratory"]],
   blood_bank: [["/", "Blood Bank"], ["/blood", "Requests & Donors"]],
-  admin: [["/", "Admin"], ["/site-admin", "Hospital Website"], ["/analytics", "Population"], ["/federated", "Federated Learning"]],
-  super_admin: [["/", "Admin"], ["/site-admin", "Hospital Website"], ["/analytics", "Population"], ["/federated", "Federated Learning"]],
+  admin: [["/", "Admin"], ["/claims", "Claims Desk"], ["/site-admin", "Hospital Website"], ["/analytics", "Population"], ["/federated", "Federated Learning"]],
+  super_admin: [["/", "Admin"], ["/claims", "Claims Desk"], ["/site-admin", "Hospital Website"], ["/analytics", "Population"], ["/federated", "Federated Learning"]],
 };
 
 function Bell() {
@@ -120,7 +120,7 @@ export default function Layout() {
           <PasskeyPrompt />
           <Outlet />
         </main>
-        <footer className="flex items-center justify-between border-t border-slate-200 bg-white px-6 py-2 text-xs text-slate-500"><span className="flex items-center gap-1"><Icon name="shield" className="h-4 w-4 text-brand-600" />Your data is secure with us</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />System online</span></footer>
+        <footer className="flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 bg-white px-6 py-2 text-xs text-slate-500"><span className="flex items-center gap-1"><Icon name="shield" className="h-4 w-4 text-brand-600" />Your data is secure with us</span><span>© 2026 Hospital Management System | Developed By Naresh</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />System online</span></footer>
       </div>
       <VoiceCommander />
     </div>

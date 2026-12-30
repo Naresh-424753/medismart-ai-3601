@@ -1,3 +1,4 @@
+import { ShareLocation as AmbShare } from "./AmbulanceTrack.jsx";
 // Workspaces for professional roles: pharmacist, ambulance, hospital, lab, blood bank, admin.
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -143,7 +144,7 @@ export function AmbulanceHome() {
             {user.role === "ambulance" && (
               <div className="flex flex-wrap gap-2">
                 {NEXT[a.status] && <button className="btn-primary py-1" onClick={() => setStatus(a.id, NEXT[a.status])}>{NEXT[a.status].replace(/_/g, " ")}</button>}
-                {a.ambulance?.user_id === user.id && !["completed", "cancelled"].includes(a.status) && <button className="btn-ghost py-1" onClick={() => share(a.id)}>Share my location</button>}
+                {a.ambulance?.user_id === user.id && !["completed", "cancelled"].includes(a.status) && <AmbShare aid={a.id} />}
               </div>
             )}
           </div>

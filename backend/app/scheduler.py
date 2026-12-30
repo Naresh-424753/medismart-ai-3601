@@ -44,10 +44,16 @@ async def tick(db):
             await notify(db, u, "Medicine reminder", f"Time to take {m['name']} {m.get('dose', '')} ({hhmm}). {m.get('instructions') or ''}".strip(), "medicine", reminder_channels(u))
 
 
+async def care_tick(db):
+    from .routers import careplan
+    await careplan.tick(db, datetime.now(ZoneInfo(settings.APP_TZ)))
+
+
 async def run_forever():
     while True:
         try:
             await tick(get_db())
+            await care_tick(get_db())
         except Exception:
             log.exception("scheduler tick failed")
         await asyncio.sleep(45)
