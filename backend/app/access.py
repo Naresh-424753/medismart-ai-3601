@@ -22,7 +22,7 @@ async def _can_access(db, viewer: dict, patient_user_id: str, scope: str = "summ
     if viewer["id"] == patient_user_id:
         return True
     if viewer["role"] in ("doctor",):
-        appt = await db.appointments.find_one({"patient_user_id": patient_user_id, "doctor_user_id": viewer["id"], "status": {"$ne": "cancelled"}})
+        appt = await db.appointments.find_one({"patient_user_id": patient_user_id, "doctor_user_id": viewer["id"], "status": {"$ne": "cancelled"}, "consent_revoked": {"$ne": True}})  # DPDP: patient can withdraw consent
         if appt:
             return True
     cap = ROLE_SCOPE_CAP.get(viewer["role"])

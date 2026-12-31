@@ -84,6 +84,10 @@ def build(rx: dict, patient: dict, doctor: dict, signature: str) -> bytes:
         el.append(Spacer(1, 2 * mm))
     if rx.get("notes"):
         el += [Paragraph(f"<b>Advice:</b> {_esc(rx['notes'])}", N), Spacer(1, 3 * mm)]
+    if rx.get("tests"):
+        el += [Paragraph("<b>Tests advised:</b> " + _esc(", ".join(rx["tests"])), N), Spacer(1, 3 * mm)]
+    if rx.get("next_visit"):
+        el += [Paragraph(f"<b>Next visit:</b> {_esc(rx['next_visit'])}", N), Spacer(1, 3 * mm)]
 
     base = (settings.PUBLIC_API_URL or "").rstrip("/")
     verify_url = f"{base}/prescriptions/verify/{rx['code']}" if base else f"MEDISMART-RX:{rx['code']}:{signature}"

@@ -38,7 +38,7 @@ function List({ list, reload, doctor }) {
           <li key={a.id} className="space-y-2 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                <b>{a.date} {a.time}</b> · {doctor ? a.patient_name : `Dr. ${a.doctor_name} (${a.specialization})`} · {a.mode === "video" ? "video" : "in person"}
+                <b>{a.date} {a.time}</b>{a.token != null && <> · <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold">Token #{a.token}</span></>} · {doctor ? a.patient_name : `Dr. ${a.doctor_name} (${a.specialization})`} · {a.mode === "video" ? "video" : "in person"}
                 {a.mode === "video" && ["booked", "confirmed"].includes(a.status) && <> · <Link className="font-semibold text-brand-700 underline" to={`/call/${a.id}`}>Join call</Link>{a.video_url && <> <a className="text-xs text-slate-500 underline" href={a.video_url} target="_blank" rel="noreferrer">(backup link)</a></>}</>}
                 {a.reason && <span className="text-slate-500"> · {a.reason}</span>}
               </span>
@@ -73,6 +73,27 @@ function List({ list, reload, doctor }) {
   );
 }
 
+function DoctorAccess() {
+  const [rows, setRows] = useState([]);
+  const { error, run } = useAsync();
+  const load = () => api("/patients/me/doctor-access").then(setRows).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (rows.length === 0) return null;
+  return (
+    <Card title="Doctors who can see my records">
+      <Alert tone="error">{error}</Alert>
+      <ul className="divide-y divide-slate-100 text-sm">
+        {rows.map((r) => (
+          <li key={r.doctor_user_id} className="flex items-center justify-between py-2">
+            <span>Dr. {r.doctor_name} <Badge tone={r.allowed ? "good" : "muted"}>{r.allowed ? "allowed" : "no access"}</Badge></span>
+            {r.allowed && <button className="btn-ghost py-1" onClick={() => confirm(`Withdraw consent? Dr. ${r.doctor_name} will no longer see your records.`) && run(async () => { await api(`/patients/me/doctor-access/${r.doctor_user_id}/revoke`, { method: "POST" }); load(); })}>Withdraw consent</button>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function PatientSide() {
   const [list, setList] = useState([]);
   const [docs, setDocs] = useState([]);
@@ -83,6 +104,7 @@ function PatientSide() {
   const [slot, setSlot] = useState("");
   const [reason, setReason] = useState("");
   const [mode, setMode] = useState("in_person");
+  const [consent, setConsent] = useState(false);
   const [ok, setOk] = useState("");
   const { busy, error, run } = useAsync();
   const load = () => api("/appointments").then(setList).catch(() => {});
@@ -91,7 +113,7 @@ function PatientSide() {
   useEffect(() => { if (doc) api(`/doctors/${doc.id}/slots?date=${date}`).then((r) => { setSlots(r.slots); setSlot(""); }).catch(() => setSlots([])); }, [doc, date]);
   const book = (e) => {
     e.preventDefault();
-    run(async () => { await api("/appointments", { method: "POST", body: { doctor_id: doc.id, date, time: slot, reason, mode } }); setOk("Appointment booked. A confirmation was sent."); setDoc(null); setReason(""); load(); });
+    run(async () => { await api("/appointments", { method: "POST", body: { doctor_id: doc.id, date, time: slot, reason, mode, consent } }); setOk("Appointment booked. A confirmation was sent."); setDoc(null); setReason(""); setConsent(false); load(); });
   };
   return (
     <>
@@ -120,11 +142,13 @@ function PatientSide() {
             <Field label="Time slot"><select className="input" required value={slot} onChange={(e) => setSlot(e.target.value)}><option value="">{slots.length ? "Choose…" : "No slots"}</option>{slots.map((s) => <option key={s}>{s}</option>)}</select></Field>
             <Field label="Type"><select className="input" value={mode} onChange={(e) => setMode(e.target.value)}><option value="in_person">In person</option><option value="video">Video consultation</option></select></Field>
             <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-            <div className="md:col-span-4"><button className="btn-primary" disabled={busy || !slot}>Confirm booking</button></div>
+            <label className="flex items-start gap-2 text-sm md:col-span-4"><input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I agree that Dr. {doc.name} may see my health records (history, allergies, medicines, reports) to treat me. I can withdraw this any time under "Doctors who can see my records" (DPDP Act 2023).</span></label>
+            <div className="md:col-span-4"><button className="btn-primary" disabled={busy || !slot || !consent}>Confirm booking</button></div>
           </form>
         </Card>
       )}
       <List list={list} reload={load} doctor={false} />
+      <DoctorAccess />
     </>
   );
 }
@@ -135,17 +159,21 @@ function DoctorSide() {
   const [p, setP] = useState(null);
   const [days, setDays] = useState([]);
   const [slots, setSlots] = useState("");
+  const [leave, setLeave] = useState([]);
+  const [newLeave, setNewLeave] = useState("");
+  const [earn, setEarn] = useState(null);
   const [msg, setMsg] = useState("");
   const { busy, error, run } = useAsync();
   const load = () => { api("/appointments").then(setList).catch(() => {}); api("/doctor/dashboard").then(setDash).catch(() => {}); };
   useEffect(() => {
     load();
-    api("/doctors/me").then((d) => { setP(d); setDays(d.availability?.days || []); setSlots((d.availability?.slots || []).join(", ")); }).catch(() => {});
+    api("/doctors/me").then((d) => { setP(d); setDays(d.availability?.days || []); setSlots((d.availability?.slots || []).join(", ")); setLeave(d.availability?.leave || []); }).catch(() => {});
+    api("/doctor/earnings").then(setEarn).catch(() => {});
   }, []);
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const body = { specialization: p.specialization, experience_years: +p.experience_years || 0, fee: +p.fee || 0, bio: p.bio || "", qualification: p.qualification || null, opd_timing: p.opd_timing || null, photo_url: p.photo_url ?? null, hospital: p.hospital || "", city: p.city || "", availability: { days, slots: slots.split(",").map((s) => s.trim()).filter(Boolean) } };
+      const body = { specialization: p.specialization, experience_years: +p.experience_years || 0, fee: +p.fee || 0, bio: p.bio || "", qualification: p.qualification || null, opd_timing: p.opd_timing || null, photo_url: p.photo_url ?? null, hospital: p.hospital || "", city: p.city || "", availability: { days, slots: slots.split(",").map((s) => s.trim()).filter(Boolean), leave } };
       setP(await api("/doctors/me", { method: "PUT", body })); setMsg("Profile saved.");
     });
   };
@@ -158,6 +186,16 @@ function DoctorSide() {
       )}
       {dash && !dash.approved && <Alert tone="warn">Your account is awaiting admin verification. Patients cannot see or book you yet.</Alert>}
       <List list={list} reload={load} doctor />
+      {earn && (
+        <Card title="Earnings">
+          <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+            <div><p className="text-2xl font-bold text-brand-700">₹{earn.today.amount}</p><p className="text-xs text-slate-500">Today ({earn.today.consultations} consultations)</p></div>
+            <div><p className="text-2xl font-bold text-brand-700">₹{earn.month.amount}</p><p className="text-xs text-slate-500">This month ({earn.month.consultations})</p></div>
+          </div>
+          {earn.by_month.length > 0 && <p className="mt-2 text-xs text-slate-500">Earlier: {earn.by_month.slice(0, 6).map((m) => `${m.month} ₹${m.amount}`).join(" · ")}</p>}
+          <p className="mt-1 text-xs text-slate-500">{earn.note}</p>
+        </Card>
+      )}
       {p && (
         <Card title="My profile & availability">
           <form onSubmit={save} className="grid gap-3 md:grid-cols-3">
@@ -175,8 +213,17 @@ function DoctorSide() {
               <div className="flex flex-wrap gap-3 text-sm">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1"><input type="checkbox" checked={days.includes(i)} onChange={(e) => setDays(e.target.checked ? [...days, i].sort() : days.filter((x) => x !== i))} />{d}</label>)}</div>
             </div>
             <div className="md:col-span-3"><Field label="Slots (HH:MM, comma separated)"><input className="input" value={slots} onChange={(e) => setSlots(e.target.value)} placeholder="10:00, 10:30, 11:00" /></Field></div>
+            <div className="md:col-span-3">
+              <span className="label">Leave / holidays (no bookings on these dates)</span>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {leave.map((d) => <span key={d} className="rounded bg-amber-100 px-2 py-0.5">{d} <button type="button" aria-label={`Remove ${d}`} onClick={() => setLeave(leave.filter((x) => x !== d))}>x</button></span>)}
+                <input className="input w-44" type="date" min={isoToday()} value={newLeave} onChange={(e) => setNewLeave(e.target.value)} />
+                <button type="button" className="btn-ghost py-1" disabled={!newLeave || leave.includes(newLeave)} onClick={() => { setLeave([...leave, newLeave].sort()); setNewLeave(""); }}>Add leave</button>
+              </div>
+              <p className="text-xs text-slate-500">Existing appointments on a leave date are not cancelled automatically. Reschedule or cancel them above.</p>
+            </div>
             <Alert tone="ok">{msg}</Alert><Alert tone="error">{error}</Alert>
-            <div className="md:col-span-3"><button className="btn-primary" disabled={busy}>Save profile</button></div>
+            <div className="md:col-span-3"><button className="btn-primary" disabled={busy}>Save profile & schedule</button></div>
           </form>
         </Card>
       )}

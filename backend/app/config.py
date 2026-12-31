@@ -73,6 +73,7 @@ class Settings:
     # REAL_PATIENT_DATA=1 makes the API refuse to start unless the configuration is production-safe (see production_problems()).
     REAL_PATIENT_DATA = _b("REAL_PATIENT_DATA", "0")
     # Optional: comma-separated IPs allowed to use admin / super_admin accounts (empty = no restriction). Example: 203.0.113.5,198.51.100.7
+    DOCTOR_2FA = _b("DOCTOR_2FA", "1")  # doctors must confirm login with an e-mail OTP (set 0 only if e-mail OTP is not configured yet)
     ADMIN_IP_ALLOWLIST = [i.strip() for i in os.getenv("ADMIN_IP_ALLOWLIST", "").split(",") if i.strip()]
     # Idle time (minutes) after which the web app logs the user out automatically
     IDLE_LOGOUT_MIN = int(os.getenv("IDLE_LOGOUT_MIN", "15"))

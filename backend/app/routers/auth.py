@@ -201,7 +201,7 @@ async def login(body: LoginIn, request: Request):
         await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.password)}})
     if not user.get("email_verified"):
         raise HTTPException(403, "Please verify your OTP first (use /auth/resend-otp if it expired)")
-    if user.get("two_factor") or user["role"] in ("admin", "super_admin"):  # 2FA is mandatory for admin accounts
+    if user.get("two_factor") or user["role"] in ("admin", "super_admin") or (user["role"] == "doctor" and settings.DOCTOR_2FA):  # 2FA is mandatory for admins and doctors
         otp = await _issue_otp(db, user, "login")
         out = {"requires_otp": True, "message": "Enter the OTP sent to you to finish logging in."}
         return out

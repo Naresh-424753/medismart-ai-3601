@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { Alert, Badge, Card, Empty, Field, useAsync } from "../components/ui.jsx";
 
-const VALUE_KINDS = ["sugar", "bp", "weight", "reading", "value"];
+const VALUE_KINDS = ["vital_sugar", "vital_bp", "vital_peak"];
 
 function Plan({ p, reload, setMsg }) {
   const [vals, setVals] = useState({});
@@ -27,7 +27,7 @@ function Plan({ p, reload, setMsg }) {
             <span className={t.done ? "text-slate-400 line-through" : ""}>{t.title} <span className="text-xs text-slate-400">{t.times.join(", ")}</span></span>
             {VALUE_KINDS.includes(t.kind) && (
               <span className="ml-auto flex items-center gap-1">
-                <input className="input w-28" placeholder={t.kind === "bp" ? "120/80" : "value"} value={vals[t.id] ?? t.value ?? ""} onChange={(e) => setVals({ ...vals, [t.id]: e.target.value })} />
+                <input className="input w-28" placeholder={t.kind === "vital_bp" ? "120/80" : "value"} value={vals[t.id] ?? t.value ?? ""} onChange={(e) => setVals({ ...vals, [t.id]: e.target.value })} />
                 <button className="btn-ghost" disabled={busy || !vals[t.id]} onClick={() => check(t, true)}>Save</button>
               </span>
             )}

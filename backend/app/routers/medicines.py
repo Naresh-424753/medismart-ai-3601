@@ -51,6 +51,8 @@ class RxIn(BaseModel):
     diagnosis: str = ""
     items: list[PrescribedItem]
     notes: str = ""
+    tests: list[str] = Field(default_factory=list, max_length=15)
+    next_visit: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class OrderIn(BaseModel):
@@ -554,7 +556,7 @@ async def create_rx(body: RxIn, user: dict = Depends(doctor_only)):
     db = get_db()
     if not user.get("approved"):
         raise HTTPException(403, "Your doctor account is pending admin verification")
-    appt = await db.appointments.find_one({"doctor_user_id": user["id"], "patient_user_id": body.patient_user_id, "status": {"$ne": "cancelled"}})
+    appt = await db.appointments.find_one({"doctor_user_id": user["id"], "patient_user_id": body.patient_user_id, "status": {"$ne": "cancelled"}, "consent_revoked": {"$ne": True}})
     if not appt:
         raise HTTPException(403, "You can only prescribe for patients who have an appointment with you")
     if not body.items:
@@ -568,7 +570,7 @@ async def create_rx(body: RxIn, user: dict = Depends(doctor_only)):
     rid = new_id()
     code = rid[:10].upper()
     doc = {"id": rid, "code": code, "sig": sign(code), "patient_user_id": body.patient_user_id, "doctor_user_id": user["id"], "doctor_name": user["name"],
-           "diagnosis": body.diagnosis, "items": [i.model_dump() for i in body.items], "notes": body.notes, "created_at": now(), "warnings": warnings, "imported": False}
+           "diagnosis": body.diagnosis, "items": [i.model_dump() for i in body.items], "notes": body.notes, "tests": [t.strip()[:80] for t in body.tests if t.strip()], "next_visit": body.next_visit, "created_at": now(), "warnings": warnings, "imported": False}
     await db.prescriptions.insert_one(dict(doc))
     pu = await db.users.find_one({"id": body.patient_user_id})
     await notify(db, pu, "New prescription", f"Dr. {user['name']} issued a prescription ({code}). Order your medicines: open Medicines, then Prescriptions, then Order medicines.", "prescription", ("app", "email"))
@@ -609,6 +611,20 @@ async def rx_pdf(rid: str, user: dict = Depends(current_user)):
     data = rxpdf.build(rx, patient, doctor, rx["sig"])
     await audit_logger.phi_event(db, user, rx["patient_user_id"], "rx_pdf_download", rx["code"])
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="prescription-{rx["code"]}.pdf"'})
+
+
+@router.post("/prescriptions/{rid}/send")
+async def send_rx(rid: str, user: dict = Depends(doctor_only)):
+    """Doctor re-sends the prescription to the patient (in-app + e-mail/SMS when configured). The PDF itself stays behind login."""
+    db = get_db()
+    rx = await db.prescriptions.find_one({"id": rid, "doctor_user_id": user["id"]})
+    if not rx:
+        raise HTTPException(404, "Prescription not found")
+    pu = await db.users.find_one({"id": rx["patient_user_id"]})
+    extra = (f" Tests advised: {', '.join(rx['tests'])}." if rx.get("tests") else "") + (f" Next visit: {rx['next_visit']}." if rx.get("next_visit") else "")
+    await notify(db, pu, "Your prescription", f"Dr. {user['name']} sent prescription {rx['code']}.{extra} Open Medicines, then Prescriptions, to download the PDF.", "prescription", ("app", "email", "sms"))
+    await db.prescriptions.update_one({"id": rid}, {"$set": {"sent_at": now()}})
+    return {"ok": True, "sent_at": now()}
 
 
 @router.get("/prescriptions/verify/{code}")

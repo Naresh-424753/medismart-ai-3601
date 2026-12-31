@@ -11,6 +11,9 @@ export default function Prescribe() {
   const [dx, setDx] = useState("");
   const [items, setItems] = useState([{ ...blank }]);
   const [notes, setNotes] = useState("");
+  const [tests, setTests] = useState("");
+  const [nextVisit, setNextVisit] = useState("");
+  const [sent, setSent] = useState("");
   const [made, setMade] = useState(null);
   const [past, setPast] = useState([]);
   const { busy, error, run } = useAsync();
@@ -20,8 +23,8 @@ export default function Prescribe() {
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
-      const body = { patient_user_id: pid, diagnosis: dx, notes, items: items.map((x) => ({ ...x, times: textToList(x.times), duration_days: +x.duration_days })) };
-      setMade(await api("/prescriptions", { method: "POST", body })); setItems([{ ...blank }]); setDx(""); setNotes(""); load();
+      const body = { patient_user_id: pid, diagnosis: dx, notes, tests: textToList(tests), next_visit: nextVisit || null, items: items.map((x) => ({ ...x, times: textToList(x.times), duration_days: +x.duration_days })) };
+      setMade(await api("/prescriptions", { method: "POST", body })); setItems([{ ...blank }]); setDx(""); setNotes(""); setTests(""); setNextVisit(""); load();
     });
   };
   return (
@@ -46,12 +49,17 @@ export default function Prescribe() {
           ))}
           <button type="button" className="btn-ghost" onClick={() => setItems([...items, { ...blank }])}>+ Add medicine</button>
           <Field label="Advice / notes"><textarea className="input h-16" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="Tests to do (comma separated, e.g. CBC, Blood sugar)"><input className="input" value={tests} onChange={(e) => setTests(e.target.value)} /></Field>
+            <Field label="Next visit date"><input className="input" type="date" value={nextVisit} onChange={(e) => setNextVisit(e.target.value)} /></Field>
+          </div>
           <button className="btn-primary" disabled={busy || !pid}>Issue prescription</button>
         </form>
       </Card>
+      <Alert tone="ok">{sent}</Alert>
       <Card title="Issued prescriptions">
         {past.length === 0 && <Empty>None yet.</Empty>}
-        <ul className="divide-y divide-slate-100 text-sm">{past.map((p) => <li key={p.id} className="py-2"><b>{p.code}</b> · {p.created_at.slice(0, 10)} · {p.diagnosis || "—"} · {p.items.map((i) => i.name).join(", ")} {p.imported && <Badge tone="good">patient added to schedule</Badge>} <button className="text-brand-700 underline" onClick={() => download(`/prescriptions/${p.id}/pdf`, `prescription-${p.code}.pdf`).catch((e) => alert(e.message))}>PDF</button></li>)}</ul>
+        <ul className="divide-y divide-slate-100 text-sm">{past.map((p) => <li key={p.id} className="py-2"><b>{p.code}</b> · {p.created_at.slice(0, 10)} · {p.diagnosis || "—"} · {p.items.map((i) => i.name).join(", ")} {p.imported && <Badge tone="good">patient added to schedule</Badge>} <button className="text-brand-700 underline" onClick={() => download(`/prescriptions/${p.id}/pdf`, `prescription-${p.code}.pdf`).catch((e) => alert(e.message))}>PDF</button> · <button className="text-brand-700 underline" onClick={() => run(async () => { await api(`/prescriptions/${p.id}/send`, { method: "POST" }); setSent(`Prescription ${p.code} sent to the patient.`); })}>Send to patient</button>{p.tests?.length > 0 && <span className="text-slate-500"> · tests: {p.tests.join(", ")}</span>}{p.next_visit && <span className="text-slate-500"> · next visit {p.next_visit}</span>}</li>)}</ul>
       </Card>
     </>
   );
