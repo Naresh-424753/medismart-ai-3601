@@ -5,7 +5,8 @@ import { useAuth } from "../auth.jsx";
 import { Alert, Badge, Card, Empty, Stat, toneFor, useAsync } from "../components/ui.jsx";
 import SosButton from "../components/SosButton.jsx";
 import PatientDashboard from "./PatientDashboard.jsx";
-import { AdminHome, AmbulanceHome, BloodBankHome, HospitalHome, LabHome, PharmacistHome } from "./Portals.jsx";
+import { AdminHome, AmbulanceHome, BloodBankHome, HospitalHome, PharmacistHome } from "./Portals.jsx";
+import LabDesk from "./LabDesk.jsx";
 
 export default function Home() {
   const { user } = useAuth();
@@ -17,7 +18,7 @@ export default function Home() {
     case "pharmacist": return <PharmacistHome />;
     case "ambulance": return <AmbulanceHome />;
     case "hospital": return <HospitalHome />;
-    case "lab": return <LabHome />;
+    case "lab": return <LabDesk />;
     case "blood_bank": return <BloodBankHome />;
     case "admin":
     case "super_admin": return <AdminHome />;

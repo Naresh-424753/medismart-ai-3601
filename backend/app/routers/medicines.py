@@ -53,6 +53,8 @@ class RxIn(BaseModel):
     notes: str = ""
     tests: list[str] = Field(default_factory=list, max_length=15)
     next_visit: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    lab_test_ids: list[str] = Field(default_factory=list, max_length=20)  # send these tests to the lab as a request
+    lab_priority: str = "routine"
 
 
 class OrderIn(BaseModel):
@@ -572,6 +574,11 @@ async def create_rx(body: RxIn, user: dict = Depends(doctor_only)):
     doc = {"id": rid, "code": code, "sig": sign(code), "patient_user_id": body.patient_user_id, "doctor_user_id": user["id"], "doctor_name": user["name"],
            "diagnosis": body.diagnosis, "items": [i.model_dump() for i in body.items], "notes": body.notes, "tests": [t.strip()[:80] for t in body.tests if t.strip()], "next_visit": body.next_visit, "created_at": now(), "warnings": warnings, "imported": False}
     await db.prescriptions.insert_one(dict(doc))
+    if body.lab_test_ids:
+        from .lab_desk import create_request
+        req = await create_request(db, user, body.patient_user_id, body.lab_test_ids, body.lab_priority, f"With prescription {code}")
+        doc["lab_request_id"] = req["id"]
+        await db.prescriptions.update_one({"id": rid}, {"$set": {"lab_request_id": req["id"]}})
     pu = await db.users.find_one({"id": body.patient_user_id})
     await notify(db, pu, "New prescription", f"Dr. {user['name']} issued a prescription ({code}). Order your medicines: open Medicines, then Prescriptions, then Order medicines.", "prescription", ("app", "email"))
     await log_event(db, body.patient_user_id, "prescription", f"Prescription {code} by {user['name']}")

@@ -13,18 +13,21 @@ export default function Prescribe() {
   const [notes, setNotes] = useState("");
   const [tests, setTests] = useState("");
   const [nextVisit, setNextVisit] = useState("");
+  const [cat, setCat] = useState([]);
+  const [labIds, setLabIds] = useState([]);
+  const [labPri, setLabPri] = useState("routine");
   const [sent, setSent] = useState("");
   const [made, setMade] = useState(null);
   const [past, setPast] = useState([]);
   const { busy, error, run } = useAsync();
   const load = () => api("/prescriptions").then(setPast).catch(() => {});
-  useEffect(() => { api("/doctor/patients").then(setPatients).catch(() => {}); load(); }, []);
+  useEffect(() => { api("/doctor/patients").then(setPatients).catch(() => {}); load(); api("/labs/catalog").then((c) => setCat(c.tests || c)).catch(() => {}); }, []);
   const set = (i, k, v) => setItems(items.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const submit = (e) => {
     e.preventDefault();
     run(async () => {
-      const body = { patient_user_id: pid, diagnosis: dx, notes, tests: textToList(tests), next_visit: nextVisit || null, items: items.map((x) => ({ ...x, times: textToList(x.times), duration_days: +x.duration_days })) };
-      setMade(await api("/prescriptions", { method: "POST", body })); setItems([{ ...blank }]); setDx(""); setNotes(""); setTests(""); setNextVisit(""); load();
+      const body = { patient_user_id: pid, diagnosis: dx, notes, tests: textToList(tests), next_visit: nextVisit || null, lab_test_ids: labIds, lab_priority: labPri, items: items.map((x) => ({ ...x, times: textToList(x.times), duration_days: +x.duration_days })) };
+      setMade(await api("/prescriptions", { method: "POST", body })); setItems([{ ...blank }]); setDx(""); setNotes(""); setTests(""); setNextVisit(""); setLabIds([]); setLabPri("routine"); load();
     });
   };
   return (
@@ -53,6 +56,15 @@ export default function Prescribe() {
             <Field label="Tests to do (comma separated, e.g. CBC, Blood sugar)"><input className="input" value={tests} onChange={(e) => setTests(e.target.value)} /></Field>
             <Field label="Next visit date"><input className="input" type="date" value={nextVisit} onChange={(e) => setNextVisit(e.target.value)} /></Field>
           </div>
+          {cat.length > 0 && (
+            <div className="rounded-lg border border-slate-200 p-3">
+              <p className="label">Send lab request directly to the lab (optional)</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {cat.map((t) => <label key={t.id} className="flex items-center gap-1"><input type="checkbox" checked={labIds.includes(t.id)} onChange={(e) => setLabIds(e.target.checked ? [...labIds, t.id] : labIds.filter((x) => x !== t.id))} />{t.name}</label>)}
+              </div>
+              {labIds.length > 0 && <select className="input mt-2 w-auto" value={labPri} onChange={(e) => setLabPri(e.target.value)}><option value="routine">Routine</option><option value="urgent">Urgent</option></select>}
+            </div>
+          )}
           <button className="btn-primary" disabled={busy || !pid}>Issue prescription</button>
         </form>
       </Card>

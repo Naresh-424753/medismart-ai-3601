@@ -26,6 +26,13 @@ CATALOG = [
 STATUS_FLOW = ["booked", "sample_collected", "processing", "completed"]
 
 
+async def snapshot(db, patient_user: dict) -> dict:
+    """Minimum identity the lab needs on a request (no medical history): name, health ID, age, sex."""
+    from .patients import age_from_dob
+    p = await db.patients.find_one({"user_id": patient_user["id"]}, {"_id": 0}) or {}
+    return {"patient_health_id": p.get("health_id"), "patient_age": age_from_dob(p.get("dob")), "patient_sex": p.get("sex")}
+
+
 class BookIn(BaseModel):
     test_ids: list[str] = Field(min_length=1)
     home_collection: bool = False
@@ -38,22 +45,43 @@ class ResultIn(BaseModel):
     values: dict[str, float] = {}
 
 
+TEST_FIELDS = {  # which measured values each test reports (keys of report_analyzer.REFS); a package is the union of its tests
+    "cbc": ["hemoglobin", "wbc", "rbc", "platelets", "hematocrit", "mpv", "rdw_cv", "esr"], "lft": ["alt", "ast", "alp", "bilirubin", "albumin", "ggt"],
+    "kft": ["creatinine", "urea", "uric_acid", "bun", "egfr", "sodium", "potassium"], "lipid": ["total_cholesterol", "ldl", "hdl", "triglycerides"],
+    "thyroid": ["tsh", "t3", "t4"], "sugar": ["glucose_fasting", "hba1c"], "vitd": ["vitamin_d"], "b12": ["vitamin_b12"],
+    "urine": ["urine_ph", "urine_protein", "urine_specific_gravity", "pus_cells"],
+}
+TEST_FIELDS["pkg_basic"] = TEST_FIELDS["cbc"] + TEST_FIELDS["sugar"] + TEST_FIELDS["lipid"] + TEST_FIELDS["lft"] + TEST_FIELDS["kft"]
+TEST_FIELDS["pkg_senior"] = TEST_FIELDS["pkg_basic"] + TEST_FIELDS["thyroid"] + TEST_FIELDS["vitd"] + TEST_FIELDS["b12"]
+SAMPLE_OF = {"blood": "Blood (EDTA / serum)", "urine": "Urine", "package": "Blood + urine"}
+
+
+async def get_catalog(db, active_only: bool = True) -> list[dict]:
+    """The lab's test list. Seeded once from the built-in list, then managed by the lab (add tests, change rates)."""
+    if await db.lab_tests.count_documents({}) == 0:
+        for t in CATALOG:
+            await db.lab_tests.insert_one({**t, "sample_type": SAMPLE_OF.get(t["type"], "Blood"), "tat_hours": 24, "active": True, "fields": TEST_FIELDS.get(t["id"], [])})
+    q = {"active": True} if active_only else {}
+    return await db.lab_tests.find(q, {"_id": 0}).sort("name", 1).to_list(500)
+
+
 @router.get("/catalog")
 async def catalog(user: dict = Depends(current_user)):
-    return CATALOG
+    return [{k: t.get(k) for k in ("id", "name", "price", "type", "sample_type", "tat_hours")} for t in await get_catalog(get_db())]
 
 
 @router.post("/bookings", status_code=201)
 async def book(body: BookIn, user: dict = Depends(patient_only)):
-    tests = [t for t in CATALOG if t["id"] in body.test_ids]
+    tests = [t for t in await get_catalog(get_db()) if t["id"] in body.test_ids]
     if len(tests) != len(set(body.test_ids)):
         raise HTTPException(400, "Unknown test id")
     if body.home_collection and not body.address.strip():
         raise HTTPException(400, "Address is required for home collection")
     total = sum(t["price"] for t in tests) + (100 if body.home_collection else 0)
-    doc = {"id": new_id(), "user_id": user["id"], "patient_name": user["name"], "tests": [{"id": t["id"], "name": t["name"]} for t in tests], "home_collection": body.home_collection,
-           "address": body.address[:300], "slot": body.slot[:60], "total": total, "status": "booked", "verified": False, "report_id": None, "created_at": now()}
     db = get_db()
+    doc = {"id": new_id(), "user_id": user["id"], "patient_name": user["name"], "tests": [{"id": t["id"], "name": t["name"], "price": t["price"]} for t in tests], "home_collection": body.home_collection,
+           "address": body.address[:300], "slot": body.slot[:60], "total": total, "status": "booked", "verified": False, "report_id": None, "created_at": now(),
+           "source": "patient", "priority": "routine", "ordered_by": None, "payment": {"status": "pending"}, **await snapshot(db, user)}
     await db.lab_bookings.insert_one(dict(doc))
     await log_event(db, user["id"], "lab", f"Booked lab tests: {', '.join(t['name'] for t in tests)}")
     doc.pop("_id", None)
@@ -68,58 +96,6 @@ async def list_bookings(status: str | None = None, user: dict = Depends(current_
     if status:
         q["status"] = status
     return await get_db().lab_bookings.find(q, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
-
-
-@router.patch("/bookings/{bid}/status")
-async def set_status(bid: str, status: str, user: dict = Depends(lab_only)):
-    if status not in STATUS_FLOW:
-        raise HTTPException(400, f"status must be one of {STATUS_FLOW}")
-    db = get_db()
-    b = await db.lab_bookings.find_one({"id": bid})
-    if not b:
-        raise HTTPException(404, "Booking not found")
-    if STATUS_FLOW.index(status) < STATUS_FLOW.index(b["status"]):
-        raise HTTPException(400, "Cannot move a booking backwards")
-    await db.lab_bookings.update_one({"id": bid}, {"$set": {"status": status}})
-    await notify(db, await db.users.find_one({"id": b["user_id"]}), "Lab update", f"Your lab booking is now: {status.replace('_', ' ')}", "lab")
-    return {"id": bid, "status": status}
-
-
-@router.post("/bookings/{bid}/result")
-async def upload_result(bid: str, body: ResultIn, user: dict = Depends(lab_only)):
-    """Technician enters results; they're interpreted and stored in the patient's reports (marked unverified until a lab verifier signs off)."""
-    db = get_db()
-    b = await db.lab_bookings.find_one({"id": bid})
-    if not b:
-        raise HTTPException(404, "Booking not found")
-    values = {k: v for k, v in body.values.items() if k in ra.REFS}
-    if body.text.strip():
-        values = {**ra.extract_values(body.text), **values}
-    if not values:
-        raise HTTPException(422, "No recognisable values")
-    prof = await db.patients.find_one({"user_id": b["user_id"]}) or {}
-    res = ra.analyze(values, prof.get("sex"))
-    rid = new_id()
-    await db.reports.insert_one({"id": rid, "user_id": b["user_id"], "title": "Lab: " + ", ".join(t["name"] for t in b["tests"]), "report_date": now()[:10], "source": "lab", "lab_verified": False,
-                                 "categories": ra.detect_categories(values), "values": values, "findings": res["findings"], "summary": res["summary"], "abnormal_count": res["abnormal_count"], "comparison": [], "ts": now()})
-    await db.lab_bookings.update_one({"id": bid}, {"$set": {"status": "completed", "report_id": rid}})
-    return {"report_id": rid, "summary": res["summary"]}
-
-
-@router.post("/bookings/{bid}/verify")
-async def verify(bid: str, user: dict = Depends(lab_only)):
-    db = get_db()
-    b = await db.lab_bookings.find_one({"id": bid})
-    if not b or not b.get("report_id"):
-        raise HTTPException(400, "Upload results first")
-    if b.get("verified"):
-        return {"already": True}
-    await db.lab_bookings.update_one({"id": bid}, {"$set": {"verified": True, "verified_by": user["name"], "verified_at": now()}})
-    await db.reports.update_one({"id": b["report_id"]}, {"$set": {"lab_verified": True, "verified_by": user["name"]}})
-    pu = await db.users.find_one({"id": b["user_id"]})
-    rep = await db.reports.find_one({"id": b["report_id"]})
-    await notify(db, pu, "Lab report ready", f"Your report is ready. {rep['summary']}", "lab", ("app", "email", "sms"))
-    return {"verified": True}
 
 
 @router.get("/analytics")
