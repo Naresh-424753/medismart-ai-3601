@@ -5,8 +5,9 @@ import { useAuth } from "../auth.jsx";
 import { Alert, Badge, Card, Empty, Stat, toneFor, useAsync } from "../components/ui.jsx";
 import SosButton from "../components/SosButton.jsx";
 import PatientDashboard from "./PatientDashboard.jsx";
-import { AdminHome, AmbulanceHome, BloodBankHome, HospitalHome, PharmacistHome } from "./Portals.jsx";
+import { AdminHome, AmbulanceHome, BloodBankHome, HospitalHome } from "./Portals.jsx";
 import LabDesk from "./LabDesk.jsx";
+import PharmDesk, { SubstitutionInbox } from "./PharmDesk.jsx";
 
 export default function Home() {
   const { user } = useAuth();
@@ -15,7 +16,7 @@ export default function Home() {
     case "doctor": return <DoctorHome />;
     case "family": return <FamilyHome />;
     case "nurse": return <FamilyHome nurse />;
-    case "pharmacist": return <PharmacistHome />;
+    case "pharmacist": return <PharmDesk />;
     case "ambulance": return <AmbulanceHome />;
     case "hospital": return <HospitalHome />;
     case "lab": return <LabDesk />;
@@ -44,6 +45,7 @@ function DoctorHome() {
       <h1 className="text-xl font-bold">Doctor dashboard</h1>
       <Alert tone="error">{error}</Alert>
       {dash && !dash.approved && <Alert tone="warn">Your account is awaiting admin verification.</Alert>}
+      <SubstitutionInbox />
       {dash && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="Today's appointments" value={dash.today.length} />

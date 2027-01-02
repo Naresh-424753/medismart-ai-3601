@@ -13,7 +13,11 @@ from fastapi.responses import JSONResponse
 from .config import production_problems, settings
 from .deps import client_ip
 from .db import check_connection, ensure_indexes, get_db, use_mock
+<<<<<<< HEAD
 from .routers import admin, ai, assistant, contact, board, analytics, auth, blood, chat, doctors, emergency, extras, federated, hospital_ops, hospitals, labs, ews, ledger, medicines, messaging, patients, reports, rx_scan, site, media, passport, passkeys, privacy, opd, careplan, claims, lab_desk, telemedicine, vitals, voice, wearables, wellness
+=======
+from .routers import admin, ai, assistant, contact, board, analytics, auth, blood, chat, doctors, emergency, extras, federated, hospital_ops, hospitals, labs, ews, ledger, medicines, messaging, patients, reports, rx_scan, site, media, passport, passkeys, privacy, opd, careplan, claims, lab_desk, pharm_desk, trends, vaccines, telemedicine, vitals, voice, wearables, wellness
+>>>>>>> c114448 (Pharmacist desk)
 from .scheduler import run_forever
 from .seed import seed
 
@@ -101,7 +105,11 @@ async def security_middleware(request: Request, call_next):
 for r in (auth.router, patients.router, ai.router, reports.router, chat.router, medicines.router, doctors.router, vitals.router, ews.router, federated.router, emergency.router, emergency.public,
           hospitals.router, labs.router, blood.router, wellness.router, analytics.router, admin.router, admin.family,
           messaging.router, hospital_ops.router, extras.router, extras.kiosk,
+<<<<<<< HEAD
           ledger.router, rx_scan.router, wearables.router, telemedicine.router, voice.router, board.router, contact.router, assistant.router, site.router, media.router, passport.router, passkeys.router, privacy.router, opd.router, opd.public, careplan.router, claims.router, lab_desk.router):
+=======
+          ledger.router, rx_scan.router, wearables.router, telemedicine.router, voice.router, board.router, contact.router, assistant.router, site.router, media.router, passport.router, passkeys.router, privacy.router, opd.router, opd.public, careplan.router, claims.router, lab_desk.router, pharm_desk.router, trends.router, vaccines.router):
+>>>>>>> c114448 (Pharmacist desk)
     app.include_router(r)
 
 
